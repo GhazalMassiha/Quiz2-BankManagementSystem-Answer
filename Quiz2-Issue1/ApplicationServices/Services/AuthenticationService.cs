@@ -34,5 +34,12 @@ namespace Quiz2_Issue1.ApplicationServices.Services
 
             return card;
         }
+
+        public void DisableAccount (string cardNum)
+        {
+            var card = _cardRepo.GetByCardNumber(cardNum);
+
+            _cardRepo.DisableAccount(card);
+        }
     }
 }

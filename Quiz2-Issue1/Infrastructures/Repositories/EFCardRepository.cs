@@ -14,6 +14,13 @@ namespace Quiz2_Issue1.Infrastructures.Repositories
             return _context.Cards.FirstOrDefault(x => x.CardNumber == cardNum);
         }
 
+        public void DisableAccount(Card card)
+        {
+            card.IsActive = false;
+
+            Save();
+        }
+
         public void Update(Card card)
         {
                 var updatedAccount = _context.Cards.FirstOrDefault(a => a.CardNumber == card.CardNumber);

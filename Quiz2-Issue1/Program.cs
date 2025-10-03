@@ -11,7 +11,7 @@ var authenticationService = new AuthenticationService();
 var cardService = new CardService();
 
 string LoggedInCard = null;
-//int wrongPassCount = 0;
+int wrongPassCount = 0;
 
 while (true)
 {
@@ -47,10 +47,15 @@ while (true)
             string password = Console.ReadLine();
             try
             {
-                //if (wrongPassCount >= 3)
-                //{
-
-                //}
+                if (wrongPassCount >= 3)
+                {
+                    authenticationService.DisableAccount(cardNum);
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.WriteLine("\nToo Many Wrong Attempts. Account Disabled.");
+                    Console.ResetColor();
+                    Console.ReadKey();
+                    break;
+                }
                 Card card = authenticationService.Login(cardNum, password);
                 LoggedInCard = card.CardNumber;
 
@@ -58,6 +63,7 @@ while (true)
                 Console.WriteLine("\nLogin successful.");
                 Console.ResetColor();
                 Console.ReadKey();
+                wrongPassCount = 0;
                 UserMenu();
             }
             catch (InvalidCardNumberException ex)
@@ -74,8 +80,7 @@ while (true)
             {
                 Console.ForegroundColor = ConsoleColor.Red;
                 Console.WriteLine(ex.Message);
-                //wrongPassCount++;
-
+                wrongPassCount++;
             }
             catch (CardNotActiveException ex)
             {
