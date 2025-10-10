@@ -28,6 +28,7 @@ namespace Quiz2_Issue1.Infrastructures.Repositories
                 if (updatedAccount != null)
                 {
                     updatedAccount.Balance = card.Balance;
+                    updatedAccount.Password = card.Password;
                 }
 
                 Save();

@@ -11,7 +11,6 @@ var authenticationService = new AuthenticationService();
 var cardService = new CardService();
 
 string LoggedInCard = null;
-int wrongPassCount = 0;
 
 while (true)
 {
@@ -47,15 +46,6 @@ while (true)
             string password = Console.ReadLine();
             try
             {
-                if (wrongPassCount >= 3)
-                {
-                    authenticationService.DisableAccount(cardNum);
-                    Console.ForegroundColor = ConsoleColor.Red;
-                    Console.WriteLine("\nToo Many Wrong Attempts. Account Disabled.");
-                    Console.ResetColor();
-                    Console.ReadKey();
-                    break;
-                }
                 Card card = authenticationService.Login(cardNum, password);
                 LoggedInCard = card.CardNumber;
 
@@ -63,7 +53,6 @@ while (true)
                 Console.WriteLine("\nLogin successful.");
                 Console.ResetColor();
                 Console.ReadKey();
-                wrongPassCount = 0;
                 UserMenu();
             }
             catch (InvalidCardNumberException ex)
@@ -80,7 +69,6 @@ while (true)
             {
                 Console.ForegroundColor = ConsoleColor.Red;
                 Console.WriteLine(ex.Message);
-                wrongPassCount++;
             }
             catch (CardNotActiveException ex)
             {
@@ -129,6 +117,7 @@ void UserMenu()
         Console.ForegroundColor = ConsoleColor.Cyan;
         Console.WriteLine("1. Card-To-Card");
         Console.WriteLine("2. View Transaction History");
+        Console.WriteLine("3. Change Password");
         Console.WriteLine("0. Logout");
         Console.ResetColor();
         Console.WriteLine("________________________________________________");
@@ -145,10 +134,32 @@ void UserMenu()
                 {
                     try
                     {
-                        cardService.Transfer(LoggedInCard, destCardNum, amount);
-                        Console.ForegroundColor = ConsoleColor.Green;
-                        Console.WriteLine("\nTransfer successful.");
-                        Console.ResetColor();
+                        var destHN = cardService.GetCardHolderName(destCardNum);
+                        Console.WriteLine($"\nDestination Card Number Holder's Name : {destHN} \nContinue? (Y/N)");
+                        string answer = Console.ReadLine()!;
+                        if (answer == "Y" || answer == "y")
+                        {
+                            cardService.Transfer(LoggedInCard, destCardNum, amount);
+                            Console.ForegroundColor = ConsoleColor.Green;
+                            Console.WriteLine("\nTransfer successful.");
+                            Console.ResetColor();
+                        }
+                        if (answer == "N" || answer == "n")
+                        {
+                            Console.ForegroundColor = ConsoleColor.Red;
+                            Console.WriteLine("\nTransfer Process Stopped.Going Back To Main Menu...");
+                            Console.ResetColor();
+                            Console.ReadKey();
+                            break;
+                        }
+                        else
+                        {
+                            Console.ForegroundColor = ConsoleColor.Red;
+                            Console.WriteLine("\nInvalid Input. Transfer Failed. Going Back To Main Menu...");
+                            Console.ResetColor();
+                            Console.ReadKey();
+                            break;
+                        }
                     }
                     catch (InvalidCardNumberException ex)
                     {
@@ -180,6 +191,16 @@ void UserMenu()
                         Console.ForegroundColor = ConsoleColor.Red;
                         Console.WriteLine(ex.Message);
                     }
+                    catch (DailyTransferLimitException ex)
+                    {
+                        Console.ForegroundColor = ConsoleColor.Red;
+                        Console.WriteLine(ex.Message);
+                    }
+                    catch (RollBackException ex)
+                    {
+                        Console.ForegroundColor = ConsoleColor.Red;
+                        Console.WriteLine(ex.Message);
+                    }
                     finally
                     {
                         Console.ResetColor();
@@ -197,6 +218,37 @@ void UserMenu()
                 {
                     Console.ForegroundColor = ConsoleColor.Red;
                     Console.WriteLine(ex.Message);
+                    Console.ResetColor();
+                }
+                Console.ReadKey();
+                break;
+
+            case "3":
+                try
+                {
+                    Console.Write("Enter Old Password :");
+                    string oldPass = Console.ReadLine()!;
+                    Console.Write("Enter New Password:");
+                    string newPass = Console.ReadLine()!;
+
+                    cardService.ChangePassword(LoggedInCard, oldPass, newPass);
+
+                    Console.ForegroundColor = ConsoleColor.Green;
+                    Console.WriteLine("\nPassword Changed Successfully.");
+                    Console.ResetColor();
+                }
+                catch (InvalidPasswordException ex)
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.WriteLine(ex.Message);
+                }
+                catch (NewPasswordException ex)
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.WriteLine(ex.Message);
+                }
+                finally
+                {
                     Console.ResetColor();
                 }
                 Console.ReadKey();

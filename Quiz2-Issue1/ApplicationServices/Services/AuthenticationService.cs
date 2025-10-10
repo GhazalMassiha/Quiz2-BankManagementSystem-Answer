@@ -13,33 +13,42 @@ namespace Quiz2_Issue1.ApplicationServices.Services
         private EFCardRepository _cardRepo = new EFCardRepository();
         public Card Login (string cardNum, string password)
         {
-            var card = _cardRepo.GetByCardNumber(cardNum);
+            if (cardNum == null || cardNum.Length != 16)
+                throw new InvalidCardNumberLength("Card Number Must Be 16 Characters.");
 
-            if (card == null || card.CardNumber == null)
-            {
-                throw new InvalidCardNumberException("\nInvalid Card Number.");
-            }
-            if (card.CardNumber.Length != 16)
-            {
-                throw new InvalidCardNumberLength("\nCard Number Must Be 16 Characters.");
-            }
+            var card = _cardRepo.GetByCardNumber(cardNum);
+            if (card == null)
+                throw new InvalidCardNumberException("Invalid Card Number.");
+
+            if (!card.IsActive)
+                throw new CardNotActiveException("Card Not Active.");
+
             if (card.Password != password)
             {
-                throw new InvalidPasswordException("\nInvalid Password For This Card Number.");
-            }
-            if (card.IsActive == false)
-            {
-                throw new CardNotActiveException("\nCard Number Not Active. Cannot Proceed Action.");
+                RegisterFailedAttempt(card);
+                throw new InvalidPasswordException("Invalid Password.");
             }
 
+            ResetFailedAttempts(card);
             return card;
         }
 
-        public void DisableAccount (string cardNum)
-        {
-            var card = _cardRepo.GetByCardNumber(cardNum);
+        // --- Helper Methods ---
 
-            _cardRepo.DisableAccount(card);
+        private void RegisterFailedAttempt(Card card)
+        {
+            card.FailedAttempts += 1;
+            if (card.FailedAttempts >= 3)
+            {
+                card.IsActive = false;
+            }
+            _cardRepo.Update(card);
+        }
+
+        private void ResetFailedAttempts(Card card)
+        {
+            card.FailedAttempts = 0;
+            _cardRepo.Update(card);
         }
     }
 }

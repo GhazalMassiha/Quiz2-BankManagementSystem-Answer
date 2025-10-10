@@ -3,6 +3,7 @@
 using ConsoleTables;
 using Quiz2_Issue1.ApplicationServices.ServiceExceptions;
 using Quiz2_Issue1.Domain.Entities;
+using Quiz2_Issue1.Infrastructures;
 using Quiz2_Issue1.Infrastructures.Repositories;
 using Quiz2_Issue1.Interfaces.ServiceContracts;
 using static System.Runtime.InteropServices.JavaScript.JSType;
@@ -13,6 +14,32 @@ namespace Quiz2_Issue1.ApplicationServices.Services
     {
         private EFCardRepository _cardRepo = new EFCardRepository();
         private EFTransactionRepository _transactionRepo = new EFTransactionRepository();
+        private AuthenticationService _authenticationService = new AuthenticationService();
+        private UnitOfWork _unitOfWork = new UnitOfWork();
+        private const decimal DailyLimit = 250m;
+
+        public void ChangePassword(string cardNum, string oldPassword, string newPassword)
+        {
+            var card = _authenticationService.Login(cardNum, oldPassword);
+            if (card == null)
+            {
+                throw new InvalidPasswordException("\nInvalid Old Password.");
+            }
+            if (string.IsNullOrWhiteSpace(newPassword))
+            {
+                throw new NewPasswordException("\nNew Password Cannot Be Null.");
+            }
+
+            card.Password = newPassword;
+            _cardRepo.Update(card);
+            _unitOfWork.Commit();
+        }
+
+        public string GetCardHolderName (string cardNum)
+        {
+            Card card = _cardRepo.GetByCardNumber(cardNum);
+            return card.HolderName;
+        }
 
         public void Transfer (string sourceNum, string destinationNum, decimal amount)
         {
@@ -23,7 +50,7 @@ namespace Quiz2_Issue1.ApplicationServices.Services
             Card sourceCard = _cardRepo.GetByCardNumber(sourceNum);
             Card destCard = _cardRepo.GetByCardNumber(destinationNum);
 
-            sourceCard.Balance -= amount;
+            /*sourceCard.Balance -= amount;
             destCard.Balance += amount;
 
             var transaction = new Transaction
@@ -37,7 +64,71 @@ namespace Quiz2_Issue1.ApplicationServices.Services
 
             _cardRepo.Update(sourceCard);
             _cardRepo.Update(destCard);
-            _transactionRepo.Add(transaction);
+            _transactionRepo.Add(transaction);*/
+
+            DateTime today = DateTime.Now.Date;
+
+            var todays = _transactionRepo
+                .GetTransactionsByCardNumber(sourceNum)
+                .Where(t => t.TransactionDate.Date == today && t.IsSuccessful)
+                .ToList();
+
+            
+            decimal sumToday = todays.Sum(t => t.Amount);
+            decimal fee = (amount > 1000m) ? amount * 0.015m : amount * 0.005m;
+
+            if (sumToday + amount + fee > DailyLimit)
+            {
+                throw new DailyTransferLimitException("\nDaily Transfer Limit Exceeded.");
+            }
+
+
+            decimal totalDeduct = amount + fee;
+            if (sourceCard.Balance < totalDeduct)
+            {
+                throw new InsufficientBalanceException("Insufficient Balance.");
+            }
+
+
+            _unitOfWork.BeginTransaction();
+            try
+            {
+                sourceCard.Balance -= totalDeduct;
+                _cardRepo.Update(sourceCard);
+
+                destCard.Balance += amount;
+                _cardRepo.Update(destCard);
+
+                Transaction tx = new Transaction
+                {
+                    SourceCardNumber = sourceCard.CardNumber,
+                    DestinationCardNumber = destCard.CardNumber,
+                    Amount = amount,
+                    TransactionDate = DateTime.UtcNow,
+                    IsSuccessful = true
+                };
+
+                _transactionRepo.Add(tx);
+                _unitOfWork.Commit();
+            }
+            catch (Exception)
+            {
+                _unitOfWork.Rollback();
+
+                _unitOfWork.BeginTransaction();
+                Transaction failedTx = new Transaction
+                {
+                    SourceCardNumber = sourceCard.CardNumber,
+                    DestinationCardNumber = destCard.CardNumber,
+                    Amount = amount,
+                    TransactionDate = DateTime.UtcNow,
+                    IsSuccessful = false
+                };
+                _transactionRepo.Add(failedTx);
+                _unitOfWork.Commit();
+
+                throw new RollBackException("Transfer Failed And Rolled Back.");
+            }
         }
 
         public void PrintTransactionsForCard(string cardNum)
@@ -71,17 +162,17 @@ namespace Quiz2_Issue1.ApplicationServices.Services
 
         private void ValidateDestinationCardNumber (string destNum)
         {
-            var card =_cardRepo.GetByCardNumber(destNum);
-
-            if (card == null || card.CardNumber == null)
-            {
-                throw new InvalidCardNumberException("\nInvalid Destination Card Number.");
-            }
-            if (card.CardNumber.Length != 16)
+            if (destNum == null || destNum.Length != 16)
             {
                 throw new InvalidCardNumberLength("\nDestination Card Number Must Be 16 Characters.");
             }
-            if (card.IsActive == false)
+
+            var dest = _cardRepo.GetByCardNumber(destNum);
+            if (dest == null)
+            {
+                throw new InvalidCardNumberException("\nInvalid Destination Card Number.");
+            }
+            if (!dest.IsActive)
             {
                 throw new CardNotActiveException("\nDestination Card Number Not Active. Cannot Proceed Action.");
             }
